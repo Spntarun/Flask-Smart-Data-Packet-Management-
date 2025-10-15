@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Intrusion Detection - Smart Data Packet</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <!-- DataTables CSS -->
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.1/css/dataTables.bootstrap5.min.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('index') }}">
+                <i class="bi bi-router"></i> Smart Data Packet
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('index') }}">
+                            <i class="bi bi-speedometer2"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('nodes') }}">
+                            <i class="bi bi-hdd-network"></i> Nodes
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('routing') }}">
+                            <i class="bi bi-diagram-3"></i> Routing
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('packets') }}">
+                            <i class="bi bi-box"></i> Packets
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('intrusion') }}">
+                            <i class="bi bi-shield-exclamation"></i> Intrusion Detection
+                        </a>
+                    </li>
+                    {% if session.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users') }}">
+                            <i class="bi bi-people"></i> Users
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="d-flex">
+                    <div class="dropdown">
+                        <button class="btn btn-outline-light dropdown-toggle" type="button" id="userDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle"></i> {{ session.username }}
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                            <li><a class="dropdown-item" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right"></i> Logout</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid py-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="row mb-4">
+            <div class="col-md-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">Intrusion Detection Logs</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover" id="intrusionTable">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Type</th>
+                                        <th>Source IP</th>
+                                        <th>Target IP</th>
+                                        <th>Severity</th>
+                                        <th>Detected At</th>
+                                        <th>Details</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% if logs %}
+                                        {% for log in logs %}
+                                            <tr>
+                                                <td>{{ log.log_id }}</td>
+                                                <td>{{ log.intrusion_type }}</td>
+                                                <td>{{ log.source_ip }}</td>
+                                                <td>{{ log.target_ip }}</td>
+                                                <td>
+                                                    {% if log.severity == 'low' %}
+                                                        <span class="badge bg-info">Low</span>
+                                                    {% elif log.severity == 'medium' %}
+                                                        <span class="badge bg-warning text-dark">Medium</span>
+                                                    {% elif log.severity == 'high' %}
+                                                        <span class="badge bg-danger">High</span>
+                                                    {% else %}
+                                                        <span class="badge bg-dark">Critical</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>{{ log.detected_at }}</td>
+                                                <td>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary view-details" 
+                                                            data-bs-toggle="modal" data-bs-target="#detailsModal"
+                                                            data-log-id="{{ log.log_id }}"
+                                                            data-intrusion-type="{{ log.intrusion_type }}"
+                                                            data-source-ip="{{ log.source_ip }}"
+                                                            data-target-ip="{{ log.target_ip }}"
+                                                            data-severity="{{ log.severity }}"
+                                                            data-description="{{ log.description }}"
+                                                            data-detected-at="{{ log.detected_at }}">
+                                                        <i class="bi bi-eye"></i> View
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    {% else %} 
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">Simulate Intrusion</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="simulateIntrusionForm">
+                            <div class="mb-3">
+                                <label for="intrusionType" class="form-label">Intrusion Type</label>
+                                <select class="form-select" id="intrusionType" required>
+                                    <option value="" selected disabled>Select intrusion type</option>
+                                    <option value="dos">Denial of Service (DoS)</option>
+                                    <option value="spoofing">IP Spoofing</option>
+                                    <option value="flooding">Network Flooding</option>
+                                    <option value="mitm">Man-in-the-Middle</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="sourceIp" class="form-label">Source IP</label>
+                                <input type="text" class="form-control" id="sourceIp" placeholder="e.g. 192.168.1.100" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="targetIp" class="form-label">Target IP</label>
+                                <input type="text" class="form-control" id="targetIp" placeholder="e.g. 192.168.1.1" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="severity" class="form-label">Severity</label>
+                                <select class="form-select" id="severity" required>
+                                    <option value="low">Low</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="high">High</option>
+                                    <option value="critical">Critical</option>
+                                </select>
+                            </div>
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-primary" id="simulateBtn">
+                                    <i class="bi bi-play-circle"></i> Simulate Intrusion
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">Severity Distribution</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="severityChart" height="250"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Intrusion Details Modal -->
+    <div class="modal fade" id="detailsModal" tabindex="-1" aria-labelledby="detailsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="detailsModalLabel">Intrusion Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>ID:</strong> <span id="modalLogId"></span></p>
+                            <p><strong>Type:</strong> <span id="modalIntrusionType"></span></p>
+                            <p><strong>Source IP:</strong> <span id="modalSourceIp"></span></p>
+                            <p><strong>Target IP:</strong> <span id="modalTargetIp"></span></p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Severity:</strong> <span id="modalSeverity"></span></p>
+                            <p><strong>Detected At:</strong> <span id="modalDetectedAt"></span></p>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-md-12">
+                            <h6>Description</h6>
+                            <div class="alert alert-secondary" id="modalDescription"></div>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-md-12">
+                            <h6>Recommended Actions</h6>
+                            <ul id="recommendedActions" class="list-group">
+                                <!-- Actions will be populated dynamically -->
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS Bundle with Popper -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.6.3.min.js"></script>
+    <!-- DataTables JS -->
+    <script src="https://cdn.datatables.net/1.13.1/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.1/js/dataTables.bootstrap5.min.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <script>
+        // Initialize DataTable
+        $(document).ready(function() {
+            $('#intrusionTable').DataTable({
+                "order": [[0, "desc"]],
+                "pageLength": 10,
+                "language": {
+                    "emptyTable": "No intrusion logs found."
+                }
+            });
+            
+            // Initialize severity chart
+            initSeverityChart();
+            
+            // Handle intrusion simulation form
+            $('#simulateIntrusionForm').on('submit', function(e) {
+                e.preventDefault();
+                
+                const intrusionType = $('#intrusionType').val();
+                const sourceIp = $('#sourceIp').val();
+                const targetIp = $('#targetIp').val();
+                const severity = $('#severity').val();
+                
+                // Validate IP addresses
+                const ipPattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+                if (!ipPattern.test(sourceIp) || !ipPattern.test(targetIp)) {
+                    alert('Please enter valid IP addresses');
+                    return;
+                }
+                
+                // Disable button and show loading
+                $('#simulateBtn').prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Simulating...');
+                
+                // Simulate intrusion
+                $.ajax({
+                    url: '/intrusion/simulate',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({
+                        intrusion_type: intrusionType,
+                        source_ip: sourceIp,
+                        target_ip: targetIp,
+                        severity: severity
+                    }),
+                    success: function(response) {
+                        // Re-enable button
+                        $('#simulateBtn').prop('disabled', false).html('<i class="bi bi-play-circle"></i> Simulate Intrusion');
+                        
+                        // Show success message
+                        alert('Intrusion simulated successfully!');
+                        
+                        // Reload page to show the new intrusion log
+                        location.reload();
+                    },
+                    error: function(xhr) {
+                        alert('Error simulating intrusion: ' + xhr.responseJSON.error);
+                        $('#simulateBtn').prop('disabled', false).html('<i class="bi bi-play-circle"></i> Simulate Intrusion');
+                    }
+                });
+            });
+            
+            // Handle view details button
+            $('.view-details').on('click', function() {
+                const logId = $(this).data('log-id');
+                const intrusionType = $(this).data('intrusion-type');
+                const sourceIp = $(this).data('source-ip');
+                const targetIp = $(this).data('target-ip');
+                const severity = $(this).data('severity');
+                const description = $(this).data('description');
+                const detectedAt = $(this).data('detected-at');
+                
+                // Update modal content
+                $('#modalLogId').text(logId);
+                $('#modalIntrusionType').text(intrusionType);
+                $('#modalSourceIp').text(sourceIp);
+                $('#modalTargetIp').text(targetIp);
+                
+                // Set severity with badge
+                let severityBadge;
+                if (severity === 'low') {
+                    severityBadge = '<span class="badge bg-info">Low</span>';
+                } else if (severity === 'medium') {
+                    severityBadge = '<span class="badge bg-warning text-dark">Medium</span>';
+                } else if (severity === 'high') {
+                    severityBadge = '<span class="badge bg-danger">High</span>';
+                } else {
+                    severityBadge = '<span class="badge bg-dark">Critical</span>';
+                }
+                $('#modalSeverity').html(severityBadge);
+                
+                $('#modalDetectedAt').text(detectedAt);
+                $('#modalDescription').text(description);
+                
+                // Generate recommended actions based on intrusion type
+                const actionsList = $('#recommendedActions');
+                actionsList.empty();
+                
+                if (intrusionType === 'dos') {
+                    actionsList.append('<li class="list-group-item">Implement rate limiting on affected services</li>');
+                    actionsList.append('<li class="list-group-item">Configure firewall rules to block the source IP</li>');
+                    actionsList.append('<li class="list-group-item">Enable DDoS protection if available</li>');
+                } else if (intrusionType === 'spoofing') {
+                    actionsList.append('<li class="list-group-item">Implement packet filtering to detect spoofed addresses</li>');
+                    actionsList.append('<li class="list-group-item">Enable source address verification</li>');
+                    actionsList.append('<li class="list-group-item">Use encrypted communication protocols</li>');
+                } else if (intrusionType === 'flooding') {
+                    actionsList.append('<li class="list-group-item">Implement traffic shaping to limit bandwidth usage</li>');
+                    actionsList.append('<li class="list-group-item">Configure SYN cookies to prevent SYN flood attacks</li>');
+                    actionsList.append('<li class="list-group-item">Block the source IP at the network edge</li>');
+                } else if (intrusionType === 'mitm') {
+                    actionsList.append('<li class="list-group-item">Enforce HTTPS and certificate validation</li>');
+                    actionsList.append('<li class="list-group-item">Implement ARP spoofing detection</li>');
+                    actionsList.append('<li class="list-group-item">Use secure DNS (DNSSEC) to prevent DNS poisoning</li>');
+                } else {
+                    actionsList.append('<li class="list-group-item">Investigate the source of the intrusion</li>');
+                    actionsList.append('<li class="list-group-item">Update intrusion detection rules</li>');
+                    actionsList.append('<li class="list-group-item">Monitor for similar patterns</li>');
+                }
+            });
+        });
+        
+        // Initialize severity chart
+        function initSeverityChart() {
+            const ctx = document.getElementById('severityChart').getContext('2d');
+            
+            // Count severities
+            const severities = {
+                'low': 0,
+                'medium': 0,
+                'high': 0,
+                'critical': 0
+            };
+            
+            {% if logs %}
+                {% for log in logs %}
+                    severities['{{ log.severity }}']++;
+                {% endfor %}
+            {% endif %}
+            
+            const data = {
+                labels: ['Low', 'Medium', 'High', 'Critical'],
+                datasets: [{
+                    label: 'Severity Distribution',
+                    data: [
+                        severities.low, 
+                        severities.medium, 
+                        severities.high, 
+                        severities.critical
+                    ],
+                    backgroundColor: [
+                        'rgba(13, 202, 240, 0.7)',
+                        'rgba(255, 193, 7, 0.7)',
+                        'rgba(220, 53, 69, 0.7)',
+                        'rgba(33, 37, 41, 0.7)'
+                    ],
+                    borderColor: [
+                        'rgba(13, 202, 240, 1)',
+                        'rgba(255, 193, 7, 1)',
+                        'rgba(220, 53, 69, 1)',
+                        'rgba(33, 37, 41, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            };
+            
+            const config = {
+                type: 'bar',
+                data: data,
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        title: {
+                            display: true,
+                            text: 'Intrusion Severity Distribution'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    }
+                }
+            };
+            
+            new Chart(ctx, config);
+        }
+    </script>
+</body>
+</html>

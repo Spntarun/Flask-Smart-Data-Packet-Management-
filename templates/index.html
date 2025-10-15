@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Smart Data Packet</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('index') }}">
+                <i class="bi bi-router"></i> Smart Data Packet
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('index') }}">
+                            <i class="bi bi-speedometer2"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('nodes') }}">
+                            <i class="bi bi-hdd-network"></i> Nodes
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('routing') }}">
+                            <i class="bi bi-diagram-3"></i> Routing
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('packets') }}">
+                            <i class="bi bi-box"></i> Packets
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('intrusion') }}">
+                            <i class="bi bi-shield-exclamation"></i> Intrusion Detection
+                        </a>
+                    </li>
+                    {% if session.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users') }}">
+                            <i class="bi bi-people"></i> Users
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="d-flex">
+                    <div class="dropdown">
+                        <button class="btn btn-outline-light dropdown-toggle" type="button" id="userDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle"></i> {{ session.username }}
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                            <li><a class="dropdown-item" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right"></i> Logout</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid py-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <h2 class="card-title">Welcome to Smart Data Packet</h2>
+                        <p class="card-text">
+                            This dashboard provides an overview of your ad-hoc network's performance, node status, and security metrics.
+                            Use the navigation menu to manage nodes, simulate routing, monitor packets, and detect intrusions.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <!-- Network Status Card -->
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body text-center">
+                        <div class="display-4 text-primary mb-2">
+                            <i class="bi bi-hdd-network"></i>
+                        </div>
+                        <h5 class="card-title">Network Status</h5>
+                        <div class="display-6 fw-bold text-success">Active</div>
+                        <p class="card-text text-muted">All systems operational</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Active Nodes Card -->
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body text-center">
+                        <div class="display-4 text-primary mb-2">
+                            <i class="bi bi-pc-display"></i>
+                        </div>
+                        <h5 class="card-title">Active Nodes</h5>
+                        <div class="display-6 fw-bold" id="activeNodeCount">0</div>
+                        <p class="card-text text-muted">Nodes currently online</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Packets Transmitted Card -->
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body text-center">
+                        <div class="display-4 text-primary mb-2">
+                            <i class="bi bi-box-seam"></i>
+                        </div>
+                        <h5 class="card-title">Packets Transmitted</h5>
+                        <div class="display-6 fw-bold" id="packetCount">0</div>
+                        <p class="card-text text-muted">Total packets in the system</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Security Alerts Card -->
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body text-center">
+                        <div class="display-4 text-primary mb-2">
+                            <i class="bi bi-shield-exclamation"></i>
+                        </div>
+                        <h5 class="card-title">Security Alerts</h5>
+                        <div class="display-6 fw-bold" id="alertCount">0</div>
+                        <p class="card-text text-muted">Detected in last 24 hours</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <!-- Network Topology -->
+            <div class="col-md-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">Network Topology</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="network-topology-container" style="height: 400px; background-color: #f8f9fa; border-radius: 5px; display: flex; justify-content: center; align-items: center;">
+                            <div id="network-topology" style="width: 100%; height: 100%;">
+                                <div class="text-center text-muted">
+                                    <i class="bi bi-diagram-3 display-1"></i>
+                                    <p>Network visualization will appear here once nodes are added</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Traffic Analysis -->
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">Traffic Analysis</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="trafficChart" height="350"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Recent Activity -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">Recent Activity</h5>
+                        <button class="btn btn-sm btn-outline-primary">View All</button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush" id="recent-activity">
+                            <div class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <i class="bi bi-hdd-network text-primary me-2"></i>
+                                    <span>No recent activity</span>
+                                </div>
+                                <span class="badge bg-light text-dark">Just now</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Security Alerts -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">Security Alerts</h5>
+                        <button class="btn btn-sm btn-outline-primary">View All</button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush" id="security-alerts">
+                            <div class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <i class="bi bi-shield-check text-success me-2"></i>
+                                    <span>No security alerts</span>
+                                </div>
+                                <span class="badge bg-light text-dark">Just now</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS Bundle with Popper -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Dashboard JavaScript -->
+    <script>
+        // Fetch dashboard data
+        function fetchDashboardData() {
+            // In a real application, this would be an API call
+            // For now, we'll simulate some data
+            
+            // Update active nodes count
+            document.getElementById('activeNodeCount').textContent = Math.floor(Math.random() * 10) + 1;
+            
+            // Update packet count
+            document.getElementById('packetCount').textContent = Math.floor(Math.random() * 1000) + 100;
+            
+            // Update alert count
+            document.getElementById('alertCount').textContent = Math.floor(Math.random() * 5);
+            
+            // In a real application, you would fetch this data from the server
+        }
+        
+        // Initialize traffic chart
+        function initTrafficChart() {
+            const ctx = document.getElementById('trafficChart').getContext('2d');
+            
+            // Sample data
+            const data = {
+                labels: ['Data', 'Control', 'Acknowledgment'],
+                datasets: [{
+                    label: 'Packet Types',
+                    data: [65, 25, 10],
+                    backgroundColor: [
+                        'rgba(54, 162, 235, 0.7)',
+                        'rgba(255, 99, 132, 0.7)',
+                        'rgba(75, 192, 192, 0.7)'
+                    ],
+                    borderColor: [
+                        'rgba(54, 162, 235, 1)',
+                        'rgba(255, 99, 132, 1)',
+                        'rgba(75, 192, 192, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            };
+            
+            const config = {
+                type: 'pie',
+                data: data,
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                        },
+                        title: {
+                            display: true,
+                            text: 'Packet Distribution'
+                        }
+                    }
+                }
+            };
+            
+            new Chart(ctx, config);
+        }
+        
+        // Initialize when the page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            fetchDashboardData();
+            initTrafficChart();
+            
+            // Refresh data every 30 seconds
+            setInterval(fetchDashboardData, 30000);
+        });
+    </script>
+</body>
+</html>

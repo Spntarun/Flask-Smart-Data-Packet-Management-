@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Node - Smart Data Packet</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('index') }}">
+                <i class="bi bi-router"></i> Smart Data Packet
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('index') }}">
+                            <i class="bi bi-speedometer2"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('nodes') }}">
+                            <i class="bi bi-hdd-network"></i> Nodes
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('routing') }}">
+                            <i class="bi bi-diagram-3"></i> Routing
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('packets') }}">
+                            <i class="bi bi-box"></i> Packets
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('intrusion') }}">
+                            <i class="bi bi-shield-exclamation"></i> Intrusion Detection
+                        </a>
+                    </li>
+                    {% if session.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users') }}">
+                            <i class="bi bi-people"></i> Users
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="d-flex">
+                    <div class="dropdown">
+                        <button class="btn btn-outline-light dropdown-toggle" type="button" id="userDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle"></i> {{ session.username }}
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                            <li><a class="dropdown-item" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right"></i> Logout</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid py-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">Edit Node</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="editNodeForm" method="post" action="{{ url_for('edit_node', node_id=node.node_id) }}">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label for="node_name" class="form-label">Node Name <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" id="node_name" name="node_name" value="{{ node.node_name }}" placeholder="Enter node name" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="status" class="form-label">Status <span class="text-danger">*</span></label>
+                                    <select class="form-select" id="status" name="status" required>
+                                        <option value="active" {% if node.status == 'active' %}selected{% endif %}>Active</option>
+                                        <option value="inactive" {% if node.status == 'inactive' %}selected{% endif %}>Inactive</option>
+                                        <option value="failed" {% if node.status == 'failed' %}selected{% endif %}>Failed</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label for="ip_address" class="form-label">IP Address <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" id="ip_address" name="ip_address" value="{{ node.ip_address }}" placeholder="e.g. 192.168.1.1" required>
+                                    <div class="invalid-feedback">Please enter a valid IP address.</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="mac_address" class="form-label">MAC Address</label>
+                                    <input type="text" class="form-control" id="mac_address" name="mac_address" value="{{ node.mac_address }}" placeholder="e.g. 00:1A:2B:3C:4D:5E">
+                                    <div class="invalid-feedback">Please enter a valid MAC address.</div>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="location" class="form-label">Location</label>
+                                <input type="text" class="form-control" id="location" name="location" value="{{ node.location }}" placeholder="e.g. Server Room, Building A">
+                            </div>
+                            
+                            <div class="d-flex justify-content-between">
+                                <a href="{{ url_for('nodes') }}" class="btn btn-secondary">Cancel</a>
+                                <button type="submit" class="btn btn-primary">Update Node</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS Bundle with Popper -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        // Form validation
+        document.getElementById('editNodeForm').addEventListener('submit', function(event) {
+            let isValid = true;
+            
+            // Validate node name
+            const nodeName = document.getElementById('node_name').value.trim();
+            if (nodeName === '') {
+                isValid = false;
+                document.getElementById('node_name').classList.add('is-invalid');
+            } else {
+                document.getElementById('node_name').classList.remove('is-invalid');
+            }
+            
+            // Validate IP address
+            const ipAddress = document.getElementById('ip_address').value.trim();
+            const ipPattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+            if (!ipPattern.test(ipAddress)) {
+                isValid = false;
+                document.getElementById('ip_address').classList.add('is-invalid');
+            } else {
+                // Check if each octet is between 0 and 255
+                const octets = ipAddress.split('.');
+                let validOctets = true;
+                
+                for (let i = 0; i < octets.length; i++) {
+                    const octet = parseInt(octets[i]);
+                    if (octet < 0 || octet > 255) {
+                        validOctets = false;
+                        break;
+                    }
+                }
+                
+                if (!validOctets) {
+                    isValid = false;
+                    document.getElementById('ip_address').classList.add('is-invalid');
+                } else {
+                    document.getElementById('ip_address').classList.remove('is-invalid');
+                }
+            }
+            
+            // Validate MAC address if provided
+            const macAddress = document.getElementById('mac_address').value.trim();
+            if (macAddress !== '') {
+                const macPattern = /^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$/;
+                if (!macPattern.test(macAddress)) {
+                    isValid = false;
+                    document.getElementById('mac_address').classList.add('is-invalid');
+                } else {
+                    document.getElementById('mac_address').classList.remove('is-invalid');
+                }
+            }
+            
+            if (!isValid) {
+                event.preventDefault();
+            }
+        });
+    </script>
+</body>
+</html>

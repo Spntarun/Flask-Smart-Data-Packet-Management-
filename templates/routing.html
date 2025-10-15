@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Routing - Smart Data Packet</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <!-- DataTables CSS -->
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.1/css/dataTables.bootstrap5.min.css">
+    <!-- Vis.js CSS -->
+    <link href="https://unpkg.com/vis-network/dist/vis-network.min.css" rel="stylesheet">
+    <style>
+        #network-container {
+            width: 100%;
+            height: 500px;
+            border: 1px solid #ddd;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease;
+        }
+
+        #network-container:hover {
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+        }
+
+        .node-active {
+            background-color: #198754;
+        }
+
+        .node-inactive {
+            background-color: #6c757d;
+        }
+
+        .node-failed {
+            background-color: #dc3545;
+        }
+
+        .path-node {
+            transition: all 0.3s ease;
+            transform-origin: center;
+            animation: nodeScale 1.5s infinite alternate;
+        }
+
+        @keyframes nodeScale {
+            0% {
+                transform: scale(1);
+            }
+
+            100% {
+                transform: scale(1.15);
+            }
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(13, 110, 253, 0.7);
+            }
+
+            70% {
+                box-shadow: 0 0 0 10px rgba(13, 110, 253, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(13, 110, 253, 0);
+            }
+        }
+
+        @keyframes dataFlow {
+            0% {
+                stroke-dashoffset: 100;
+            }
+
+            100% {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        .network-tooltip {
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: white;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('index') }}">
+                <i class="bi bi-router"></i> Smart Data Packet
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
+                aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('index') }}">
+                            <i class="bi bi-speedometer2"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('nodes') }}">
+                            <i class="bi bi-hdd-network"></i> Nodes
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('routing') }}">
+                            <i class="bi bi-diagram-3"></i> Routing
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('packets') }}">
+                            <i class="bi bi-box"></i> Packets
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('intrusion') }}">
+                            <i class="bi bi-shield-exclamation"></i> Intrusion Detection
+                        </a>
+                    </li>
+                    {% if session.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users') }}">
+                            <i class="bi bi-people"></i> Users
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="d-flex">
+                    <div class="dropdown">
+                        <button class="btn btn-outline-light dropdown-toggle" type="button" id="userDropdown"
+                            data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle"></i> {{ session.username }}
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                            <li><a class="dropdown-item" href="{{ url_for('logout') }}"><i
+                                        class="bi bi-box-arrow-right"></i> Logout</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid py-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">
+                            <i class="bi bi-diagram-3 text-primary me-2"></i>Network Topology
+                        </h5>
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-outline-primary" id="zoomInBtn" title="Zoom In">
+                                <i class="bi bi-zoom-in"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-primary" id="zoomOutBtn" title="Zoom Out">
+                                <i class="bi bi-zoom-out"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-primary" id="fitNetworkBtn" title="Fit View">
+                                <i class="bi bi-arrows-fullscreen"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div id="network-container" class="position-relative">
+                            <div class="position-absolute top-0 end-0 m-2 bg-white p-2 rounded shadow-sm d-flex gap-2"
+                                style="z-index: 1000; opacity: 0.8;">
+                                <span class="badge bg-success p-2">Active</span>
+                                <span class="badge bg-secondary p-2">Inactive</span>
+                                <span class="badge bg-danger p-2">Failed</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">Simulate Routing</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="routingForm">
+                            <div class="mb-3">
+                                <label for="sourceNode" class="form-label">Source Node</label>
+                                <select class="form-select" id="sourceNode" required>
+                                    <option value="" selected disabled>Select source node</option>
+                                    {% for node in nodes %}
+                                    <option value="{{ node.node_id }}">{{ node.node_name }} ({{ node.ip_address }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="destinationNode" class="form-label">Destination Node</label>
+                                <select class="form-select" id="destinationNode" required>
+                                    <option value="" selected disabled>Select destination node</option>
+                                    {% for node in nodes %}
+                                    <option value="{{ node.node_id }}">{{ node.node_name }} ({{ node.ip_address }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-primary" id="simulateBtn">
+                                    <i class="bi bi-play-circle"></i> Simulate Routing
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">Route Information</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="routeInfo" class="d-none">
+                            <div class="alert alert-info">
+                                <h6 class="alert-heading">Route Details</h6>
+                                <p>
+                                    <strong>Source:</strong> <span id="routeSource"></span><br>
+                                    <strong>Destination:</strong> <span id="routeDestination"></span><br>
+                                    <strong>Hop Count:</strong> <span id="routeHopCount"></span><br>
+                                    <strong>Status:</strong> <span id="routeStatus"
+                                        class="badge bg-success">Active</span>
+                                </p>
+                            </div>
+                            <div class="mb-3">
+                                <h6>Path Visualization</h6>
+                                <div class="d-flex align-items-center" id="pathVisualization">
+                                    <!-- Path will be displayed here -->
+                                </div>
+                            </div>
+                        </div>
+                        <div id="noRouteInfo" class="text-center py-5">
+                            <i class="bi bi-diagram-3 display-4 text-muted"></i>
+                            <p class="mt-3 text-muted">Select source and destination nodes to simulate routing</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">Recent Routes</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover" id="routesTable">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Source</th>
+                                        <th>Destination</th>
+                                        <th>Hop Count</th>
+                                        <th>Status</th>
+                                        <th>Created At</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% if routes %}
+                                    {% for route in routes %}
+                                    <tr>
+                                        <td>{{ route.route_id }}</td>
+                                        <td>{{ route.source_node_id }}</td>
+                                        <td>{{ route.destination_node_id }}</td>
+                                        <td>
+                                            {% if route.hop_sequence %}
+                                            {{ (route.hop_sequence|length) - 2 }}
+                                            {% else %}
+                                            0
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if route.route_status == 'active' %}
+                                            <span class="badge bg-success">Active</span>
+                                            {% elif route.route_status == 'inactive' %}
+                                            <span class="badge bg-secondary">Inactive</span>
+                                            {% else %}
+                                            <span class="badge bg-danger">Failed</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ route.created_at }}</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-primary view-route"
+                                                data-route-id="{{ route.route_id }}"
+                                                data-source-id="{{ route.source_node_id }}"
+                                                data-dest-id="{{ route.destination_node_id }}"
+                                                data-hop-sequence="{{ route.hop_sequence }}"
+                                                data-status="{{ route.route_status }}">
+                                                <i class="bi bi-eye"></i> View
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% else %}
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS Bundle with Popper -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.6.3.min.js"></script>
+    <!-- DataTables JS -->
+    <script src="https://cdn.datatables.net/1.13.1/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.1/js/dataTables.bootstrap5.min.js"></script>
+    <!-- Vis.js -->
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+
+    <script>
+        // Initialize DataTable
+        $(document).ready(function () {
+            $('#routesTable').DataTable({
+                "order": [[0, "desc"]],
+                "pageLength": 10,
+                "language": {
+                    "emptyTable": "No routes found. Simulate routing to create routes."
+                },
+                "responsive": true,
+                "dom": '<"d-flex justify-content-between align-items-center mb-3"<"d-flex align-items-center"l><"d-flex"f>>t<"d-flex justify-content-between align-items-center mt-3"<"d-flex align-items-center"i><"d-flex"p>>'
+            });
+
+            // Initialize network visualization with a loading animation
+            $('#network-container').html('<div class="d-flex justify-content-center align-items-center h-100"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div><span class="ms-2">Initializing network...</span></div>');
+
+            setTimeout(() => {
+                initNetworkVisualization();
+            }, 500);
+
+            // Add event handlers for zoom buttons
+            $('#zoomInBtn').on('click', function () {
+                network.zoom(1.2, {
+                    animation: {
+                        duration: 500,
+                        easingFunction: 'easeInOutQuad'
+                    }
+                });
+            });
+
+            $('#zoomOutBtn').on('click', function () {
+                network.zoom(0.8, {
+                    animation: {
+                        duration: 500,
+                        easingFunction: 'easeInOutQuad'
+                    }
+                });
+            });
+
+            $('#fitNetworkBtn').on('click', function () {
+                network.fit({
+                    animation: {
+                        duration: 800,
+                        easingFunction: 'easeInOutQuad'
+                    }
+                });
+            });
+
+            // Handle routing simulation form
+            $('#routingForm').on('submit', function (e) {
+                e.preventDefault();
+
+                const sourceId = $('#sourceNode').val();
+                const destinationId = $('#destinationNode').val();
+
+                if (sourceId === destinationId) {
+                    alert('Source and destination nodes must be different');
+                    return;
+                }
+
+                // Disable button and show loading
+                $('#simulateBtn').prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Simulating...');
+
+                // Simulate routing
+                $.ajax({
+                    url: '/routing/simulate',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({
+                        source_id: sourceId,
+                        destination_id: destinationId
+                    }),
+                    success: function (response) {
+                        // Show route information
+                        displayRouteInfo(response);
+
+                        // Update network visualization
+                        highlightRoute(response);
+
+                        // Re-enable button
+                        $('#simulateBtn').prop('disabled', false).html('<i class="bi bi-play-circle"></i> Simulate Routing');
+
+                        // Reload page after a short delay to update the routes table
+                        setTimeout(function () {
+                            location.reload();
+                        }, 3000);
+                    },
+                    error: function (xhr) {
+                        alert('Error simulating routing: ' + xhr.responseJSON.error);
+                        $('#simulateBtn').prop('disabled', false).html('<i class="bi bi-play-circle"></i> Simulate Routing');
+                    }
+                });
+            });
+
+            // Handle view route button
+            $('.view-route').on('click', function () {
+                const routeId = $(this).data('route-id');
+                const sourceId = $(this).data('source-id');
+                const destId = $(this).data('dest-id');
+                const hopSequence = $(this).data('hop-sequence');
+                const status = $(this).data('status');
+
+                // Find source and destination node names
+                const sourceName = $('#sourceNode option[value="' + sourceId + '"]').text();
+                const destName = $('#destinationNode option[value="' + destId + '"]').text();
+
+                // Display route info
+                $('#routeSource').text(sourceName);
+                $('#routeDestination').text(destName);
+
+                // Parse hop sequence if it's a string
+                let hops;
+                try {
+                    hops = JSON.parse(hopSequence);
+                } catch (e) {
+                    hops = [];
+                }
+
+                $('#routeHopCount').text(hops.length > 2 ? hops.length - 2 : 0);
+
+                // Update status badge
+                if (status === 'active') {
+                    $('#routeStatus').removeClass('bg-secondary bg-danger').addClass('bg-success').text('Active');
+                } else if (status === 'inactive') {
+                    $('#routeStatus').removeClass('bg-success bg-danger').addClass('bg-secondary').text('Inactive');
+                } else {
+                    $('#routeStatus').removeClass('bg-success bg-secondary').addClass('bg-danger').text('Failed');
+                }
+
+                // Show route info and hide placeholder
+                $('#routeInfo').removeClass('d-none');
+                $('#noRouteInfo').addClass('d-none');
+
+                // Visualize path
+                visualizePath(hops);
+
+                // Highlight route in network visualization
+                highlightRouteById(routeId);
+            });
+        });
+
+        // Network visualization
+        let network;
+        let nodes;
+        let edges;
+
+        function initNetworkVisualization() {
+            // Create nodes array with custom rendering for active nodes
+            nodes = new vis.DataSet([
+                {% for node in nodes %}
+        {
+            id: { { node.node_id } },
+            label: "{{ node.node_name }}",
+                title: `<div class="network-tooltip">
+                        <div class="fw-bold mb-1">{{ node.node_name }}</div>
+                        <div><strong>IP:</strong> {{ node.ip_address }}</div>
+                        <div><strong>Status:</strong> <span class="badge {% if node.status == 'active' %}bg-success{% elif node.status == 'inactive' %}bg-secondary{% else %}bg-danger{% endif %}">{{ node.status|capitalize }}</span></div>
+                        <div><strong>Type:</strong> {{ node.node_type|capitalize }}</div>
+                        <div class="mt-1 small text-white-50">Click to focus</div>
+                    </div>`,
+                    group: "{{ node.status }}",
+                        font: {
+                color: '#ffffff',
+                    face: 'Roboto, Arial, sans-serif',
+                        size: 14,
+                            strokeWidth: 2,
+                                strokeColor: '#000000'
+            },
+            // Add a pulsing animation for active nodes
+            pulseAnimation: "{{ node.status }}" === "active"
+        } {% if not loop.last %}, {% endif %}
+        {% endfor %}
+            ]);
+
+        // Create some initial edges between nodes to show connectivity
+        edges = new vis.DataSet([]);
+
+        // Randomly create some initial connections between nodes
+        {% for node in nodes %}
+        {% for target in nodes %}
+        {% if node.node_id != target.node_id and node.status == 'active' and target.status == 'active' %}
+        // Add some random connections with 30% probability
+        if (Math.random() < 0.3) {
+            edges.add({
+                from: {{ node.node_id }},
+        to: { { target.node_id } },
+        color: { color: 'rgba(13, 110, 253, 0.5)', highlight: '#0a58ca' },
+        width: 1.5,
+            dashes: [5, 5],
+                smooth: { type: 'curvedCW', roundness: 0.2 }
+                            });
+                        }
+        {% endif %}
+        {% endfor %}
+        {% endfor %}
+
+        // Create network
+        const container = document.getElementById('network-container');
+        const data = {
+            nodes: nodes,
+            edges: edges
+        };
+        const options = {
+            nodes: {
+                shape: 'dot',
+                size: 24,
+                font: {
+                    size: 16,
+                    face: 'Roboto, Arial, sans-serif'
+                },
+                borderWidth: 3,
+                shadow: {
+                    enabled: true,
+                    color: 'rgba(0,0,0,0.3)',
+                    size: 10,
+                    x: 0,
+                    y: 0
+                }
+            },
+            edges: {
+                width: 2,
+                selectionWidth: 3,
+                shadow: {
+                    enabled: true,
+                    color: 'rgba(0,0,0,0.2)',
+                    size: 5
+                },
+                smooth: {
+                    type: 'continuous',
+                    forceDirection: 'none',
+                    roundness: 0.5
+                },
+                arrows: {
+                    to: {
+                        enabled: true,
+                        scaleFactor: 1,
+                        type: 'arrow'
+                    }
+                }
+            },
+            groups: {
+                active: {
+                    color: { background: '#198754', border: '#0d6efd' },
+                    shadow: { enabled: true }
+                },
+                inactive: {
+                    color: { background: '#6c757d', border: '#495057' }
+                },
+                failed: {
+                    color: { background: '#dc3545', border: '#842029' }
+                }
+            },
+            physics: {
+                enabled: true,
+                stabilization: {
+                    enabled: true,
+                    iterations: 100,
+                    updateInterval: 50,
+                    fit: true
+                },
+                barnesHut: {
+                    gravitationalConstant: -3000,
+                    centralGravity: 0.3,
+                    springLength: 150,
+                    springConstant: 0.05,
+                    damping: 0.09
+                },
+                minVelocity: 0.75
+            },
+            interaction: {
+                hover: true,
+                tooltipDelay: 200,
+                hideEdgesOnDrag: false,
+                multiselect: true,
+                navigationButtons: true,
+                keyboard: true,
+                tooltip: {
+                    delay: 300,
+                    fontColor: "white",
+                    fontSize: 14,
+                    fontFace: "Roboto, Arial, sans-serif",
+                    color: {
+                        border: "#0d6efd",
+                        background: "rgba(13, 110, 253, 0.8)"
+                    },
+                    borderWidth: 2,
+                    borderRadius: 6,
+                    arrowSize: 10
+                }
+            },
+            configure: false
+        };
+
+        network = new vis.Network(container, data, options);
+
+        // Add event listeners for interactive effects
+        network.on("click", function (params) {
+            if (params.nodes.length > 0) {
+                // Zoom in on the selected node with animation
+                network.focus(params.nodes[0], {
+                    scale: 1.2,
+                    animation: {
+                        duration: 800,
+                        easingFunction: 'easeInOutQuad'
+                    }
+                });
+            } else {
+                // If clicking on empty space, fit the network view
+                network.fit({
+                    animation: {
+                        duration: 800,
+                        easingFunction: 'easeInOutQuad'
+                    }
+                });
+            }
+        });
+
+        // Add pulsing animation for active nodes
+        animateNetwork();
+        }
+
+        // Function to animate network elements
+        function animateNetwork() {
+            // Get all nodes
+            const allNodes = nodes.get();
+            const updatedNodes = [];
+
+            // Update nodes with animation properties
+            allNodes.forEach(node => {
+                if (node.pulseAnimation) {
+                    // Toggle shadow size for pulsing effect
+                    const currentSize = node.shadow ? (node.shadow.size || 10) : 10;
+                    const newSize = currentSize > 15 ? 10 : 20;
+
+                    updatedNodes.push({
+                        id: node.id,
+                        shadow: {
+                            enabled: true,
+                            size: newSize,
+                            color: 'rgba(25, 135, 84, 0.6)'
+                        }
+                    });
+                }
+            });
+
+            // Update nodes if there are changes
+            if (updatedNodes.length > 0) {
+                nodes.update(updatedNodes);
+            }
+
+            // Continue animation
+            setTimeout(animateNetwork, 1000);
+        }
+
+        function highlightRoute(route) {
+            // Clear existing edges with animation
+            edges.clear();
+
+            // Create edges for the route
+            const hops = [route.source_id, ...route.hops, route.destination_id];
+
+            // Reset all nodes to default appearance
+            const allNodes = nodes.get();
+            const updatedNodes = allNodes.map(node => ({
+                id: node.id,
+                shadow: {
+                    enabled: true,
+                    color: 'rgba(0,0,0,0.3)',
+                    size: 10
+                }
+            }));
+            nodes.update(updatedNodes);
+
+            // Highlight nodes in the path with sequential animation
+            setTimeout(() => {
+                animatePathNodes(hops, 0);
+            }, 300);
+
+            // Add edges with sequential animation
+            animatePathEdges(hops);
+
+            // Visualize the path
+            visualizePath(hops);
+
+            // Fit the network to show the entire route
+            setTimeout(() => {
+                network.fit({
+                    nodes: hops,
+                    animation: {
+                        duration: 1000,
+                        easingFunction: 'easeInOutQuad'
+                    }
+                });
+            }, 500);
+        }
+
+        function animatePathNodes(hops, index) {
+            if (index >= hops.length) return;
+
+            // Highlight current node
+            nodes.update({
+                id: hops[index],
+                color: {
+                    background: '#0d6efd',
+                    border: '#0a58ca',
+                    highlight: {
+                        background: '#0a58ca',
+                        border: '#084298'
+                    }
+                },
+                shadow: {
+                    enabled: true,
+                    color: 'rgba(13, 110, 253, 0.6)',
+                    size: 15
+                },
+                size: 30
+            });
+
+            // Animate camera to focus on this node
+            network.focus(hops[index], {
+                scale: 1.2,
+                animation: {
+                    duration: 500,
+                    easingFunction: 'easeInOutQuad'
+                }
+            });
+
+            // Continue to next node after delay
+            setTimeout(() => {
+                animatePathNodes(hops, index + 1);
+            }, 300);
+        }
+
+        function animatePathEdges(hops) {
+            // Add edges with sequential animation
+            for (let i = 0; i < hops.length - 1; i++) {
+                setTimeout(() => {
+                    edges.add({
+                        from: hops[i],
+                        to: hops[i + 1],
+                        color: {
+                            color: '#0d6efd',
+                            highlight: '#0a58ca'
+                        },
+                        width: 4,
+                        smooth: {
+                            type: 'curvedCW',
+                            roundness: 0.2
+                        },
+                        shadow: {
+                            enabled: true,
+                            color: 'rgba(13, 110, 253, 0.4)',
+                            size: 10
+                        },
+                        // Add dashes for animated effect
+                        dashes: false,
+                        // Add label
+                        label: `Hop ${i + 1}`,
+                        font: {
+                            size: 12,
+                            color: '#0d6efd',
+                            face: 'Roboto, Arial, sans-serif',
+                            background: 'white',
+                            strokeWidth: 0
+                        }
+                    });
+
+                    // Start data flow animation for this edge
+                    startDataFlowAnimation(hops[i], hops[i + 1]);
+
+                }, i * 300);
+            }
+        }
+
+        function startDataFlowAnimation(fromNode, toNode) {
+            // Create "data packets" that flow along the edge
+            const packetCount = 3;
+
+            for (let i = 0; i < packetCount; i++) {
+                setTimeout(() => {
+                    // Add a temporary node that will move along the edge
+                    const packetId = `packet-${fromNode}-${toNode}-${i}`;
+                    nodes.add({
+                        id: packetId,
+                        size: 8,
+                        color: {
+                            background: '#0dcaf0',
+                            border: '#0aa2c0'
+                        },
+                        shape: 'dot',
+                        shadow: {
+                            enabled: true,
+                            color: 'rgba(13, 202, 240, 0.6)',
+                            size: 10
+                        },
+                        // No label for the packet
+                        label: '',
+                        // Position at the start node
+                        x: network.getPositions([fromNode])[fromNode].x,
+                        y: network.getPositions([fromNode])[fromNode].y
+                    });
+
+                    // Animate the packet along the edge
+                    animatePacket(packetId, fromNode, toNode);
+
+                }, i * 500);
+            }
+        }
+
+        function animatePacket(packetId, fromNode, toNode) {
+            const fromPos = network.getPositions([fromNode])[fromNode];
+            const toPos = network.getPositions([toNode])[toNode];
+
+            // Animation steps
+            const steps = 20;
+            let currentStep = 0;
+
+            const interval = setInterval(() => {
+                currentStep++;
+
+                if (currentStep <= steps) {
+                    // Calculate new position
+                    const progress = currentStep / steps;
+                    const newX = fromPos.x + (toPos.x - fromPos.x) * progress;
+                    const newY = fromPos.y + (toPos.y - fromPos.y) * progress;
+
+                    // Update packet position
+                    nodes.update({
+                        id: packetId,
+                        x: newX,
+                        y: newY
+                    });
+                } else {
+                    // Animation complete, remove the packet
+                    clearInterval(interval);
+                    nodes.remove(packetId);
+                }
+            }, 50);
+        }
+
+        function highlightRouteById(routeId) {
+            // This would typically fetch the route details from the server
+            // For now, we'll simulate by using the data we have
+
+            // Get the route data from the button that was clicked
+            const routeButton = $(`.view-route[data-route-id="${routeId}"]`);
+            const sourceId = routeButton.data('source-id');
+            const destId = routeButton.data('dest-id');
+            let hopSequence = routeButton.data('hop-sequence');
+
+            // Parse hop sequence if it's a string
+            let hops;
+            try {
+                hops = JSON.parse(hopSequence);
+            } catch (e) {
+                hops = [];
+            }
+
+            // Create a route object similar to what the API would return
+            const route = {
+                source_id: sourceId,
+                destination_id: destId,
+                hops: hops.slice(1, -1) // Remove first and last elements (source and dest)
+            };
+
+            // Highlight the route
+            highlightRoute(route);
+        }
+
+        function displayRouteInfo(route) {
+            // Find source and destination node names
+            const sourceName = $('#sourceNode option[value="' + route.source_id + '"]').text();
+            const destName = $('#destinationNode option[value="' + route.destination_id + '"]').text();
+
+            // Update route info
+            $('#routeSource').text(sourceName);
+            $('#routeDestination').text(destName);
+            $('#routeHopCount').text(route.hops.length);
+
+            // Show route info and hide placeholder
+            $('#routeInfo').removeClass('d-none');
+            $('#noRouteInfo').addClass('d-none');
+        }
+
+        function visualizePath(hops) {
+            const pathContainer = $('#pathVisualization');
+            pathContainer.empty();
+
+            // Create path visualization with animation
+            for (let i = 0; i < hops.length; i++) {
+                const nodeId = hops[i];
+                const nodeName = $('#sourceNode option[value="' + nodeId + '"]').text() || 'Node ' + nodeId;
+
+                // Determine node type/status
+                let nodeClass = 'bg-primary';
+                const nodeStatus = getNodeStatus(nodeId);
+                if (nodeStatus === 'active') {
+                    nodeClass = 'bg-success';
+                } else if (nodeStatus === 'inactive') {
+                    nodeClass = 'bg-secondary';
+                } else if (nodeStatus === 'failed') {
+                    nodeClass = 'bg-danger';
+                }
+
+                // Create node element with delay for sequential appearance
+                setTimeout(() => {
+                    // Add node with animation
+                    const nodeElement = $('<div class="badge ' + nodeClass + ' p-2 mx-1 path-node" style="opacity: 0; transform: scale(0.5);">' + nodeName + '</div>');
+                    pathContainer.append(nodeElement);
+
+                    // Animate node appearance
+                    setTimeout(() => {
+                        nodeElement.css({
+                            'opacity': '1',
+                            'transform': 'scale(1)'
+                        });
+                    }, 50);
+
+                    // Add arrow if not the last node
+                    if (i < hops.length - 1) {
+                        const arrowElement = $('<div class="mx-1" style="opacity: 0;"><i class="bi bi-arrow-right"></i></div>');
+                        pathContainer.append(arrowElement);
+
+                        // Animate arrow appearance
+                        setTimeout(() => {
+                            arrowElement.css('opacity', '1');
+                        }, 150);
+                    }
+                }, i * 300);
+            }
+        }
+
+        function getNodeStatus(nodeId) {
+            // Get node status from the nodes dataset
+            const node = nodes.get(nodeId);
+            return node ? node.group : 'active';
+        }
+    </script>
+</body>
+
+</html>
